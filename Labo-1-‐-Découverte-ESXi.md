@@ -1,53 +1,119 @@
-# Rapport de Configuration : Installation et Configuration d'un Serveur ESXi et de VMs avec Routage
-Auteurs : Cédric De Dryver
+### Rapport de Configuration : Installation et Configuration d'un Serveur ESXi et de VMs avec Routage
+Auteur : Cédric De Dryver
 Date de Rédaction : 11/08/2024
 
 ### 1. Installation et Configuration Initiale d'ESXi
-Premièrement, il faut se procurer une image ISO de notre hyperviseur ESXi 7 sous VMWare, disponible via ce lien ([download vmware esxi 7](https://archive.org/details/vmware-esxi-7)). Après le téléchargement, nous allons l'installer sur VMWare. Il faut conserver la majorité des configurations de base, sauf au niveau du réseau, où il faut le configurer en mode bridge afin d'avoir accès à l'interface ESXi depuis notre PC local. Il faut egalement prévoir assez de memoire a notre hyperviseur car nous allons installer 3 VM dessus, prévoir + de 20go de stockage pour notre datacenter. Lors de l'initialisation, il nous sera demandé de définir un mot de passe à conserver pour se connecter à l'interface. Après l'initialisation, l'hyperviseur nous fournira une adresse IP qui nous permettra d'accéder à l'interface d'administration de l'hyperviseur
+La première étape consiste à se procurer une image ISO de l'hyperviseur ESXi 7 de VMware, disponible via ce lien : [Télécharger VMware ESXi 7](https://archive.org/details/vmware-esxi-7). Une fois le téléchargement terminé, vous pouvez procéder à l'installation sur VMware. Il est recommandé de conserver la majorité des configurations par défaut, sauf pour la configuration réseau, où il est nécessaire de passer en mode bridge afin d'accéder à l'interface ESXi depuis votre PC local.
+
+Il est également crucial de prévoir suffisamment de mémoire pour l'hyperviseur, car trois machines virtuelles seront installées. Un espace de stockage supérieur à 20 Go doit être réservé pour le datacenter. Lors de l'initialisation, il vous sera demandé de définir un mot de passe, à conserver pour les futures connexions à l'interface. Après l'initialisation, l'hyperviseur fournira une adresse IP permettant d'accéder à l'interface d'administration.
 
 ### 2. Création et Configuration des Machines Virtuelles (VMs)
-Nous allons installer 3  virtual machines CentOS 7 sur notre hyperviseur. Pour faire cela, depuis l'interface ESXi, il faut aller dans la categorie "Machines Virtuelles" et Créer / Enregistrer une machine virtuelle [![image-2024-08-15-113500529.png](https://i.postimg.cc/SNW9jX0S/image-2024-08-15-113500529.png)](https://postimg.cc/nChrPhcg)
-Ensuite un menu s'ouvre pour nous demander le type de création, nous allons choisir l'option "Déployer une machine virtuelle a partir d'un fichier OVF
-ou OVA". Il va nous demander de déposer 2 fichier, un vdmk & un ovf / ova. J'ai cherché et j'ai trouvé un lien de telechargement pour avoir ces fichier pour CentOS a cette url : [linuxvmimages.com/images/centos-7/](https://www.linuxvmimages.com/images/centos-7/).
-Ensuite nous pouvons continuer l'installation avec les parametres par defaut. Il faut reproduire cela 3 fois & nommer correctement nos machines virtuelles (CentOS1 - Client / Webserver / Router etc..)
+Nous allons installer trois machines virtuelles CentOS 7 sur l'hyperviseur ESXi. Pour ce faire, accédez à l'interface ESXi, puis dans la catégorie "Machines Virtuelles", sélectionnez "Créer / Enregistrer une machine virtuelle".
+[![image-2024-08-15-113500529.png](https://i.postimg.cc/SNW9jX0S/image-2024-08-15-113500529.png)](https://postimg.cc/nChrPhcg)
 
+
+Choisissez l'option "Déployer une machine virtuelle à partir d'un fichier OVF ou OVA". Vous devrez fournir deux fichiers : un fichier VMDK et un fichier OVF/OVA. Vous pouvez télécharger ces fichiers pour CentOS à partir du lien suivant : [CentOS VM Images](https://www.linuxvmimages.com/images/centos-7/).
+
+Continuez l'installation en utilisant les paramètres par défaut. Répétez cette procédure trois fois et nommez les machines virtuelles de manière appropriée (CentOS1 - Client, CentOS2 - Webserver, CentOS3 - Router).
+
+Installation des Packages Nécessaires
+NB : Si vous rencontrez des erreurs lors de l'installation des packages, référez-vous à la section Troubleshooting (#5.1) pour résoudre le problème.
+
+VM Client : Installez les outils réseau curl, wget, et net-tools, qui vous permettront d'afficher des pages web via une URL. Commande à exécuter :
+`sudo yum install -y curl wget net-tools`
+VM Webserver : Installez le serveur web Apache httpd. Commandes à exécuter :
+`sudo yum install -y httpd`
+`sudo systemctl start httpd`
+`sudo systemctl enable httpd`
+`echo "Hello, World! Administration des réseaux 3 - Cédric De Dryver" | sudo tee /var/www/html/index.html`
+Autorisez ensuite le trafic HTTP sur le pare-feu :
+`sudo firewall-cmd --permanent --add-service=http`
+`sudo firewall-cmd --reload`
 ### 3. Création des VLANs
+Accédez au menu "Mise en réseau" dans l'interface ESXi, puis ajoutez deux nouveaux groupes de ports.
 
-Nous allons nous rendre dans le menu "Mise en réseau" et ajouter 2 nouveau groupe de ports. [![image-2024-08-15-114407370.png](https://i.postimg.cc/y8mTqQ6T/image-2024-08-15-114407370.png)](https://postimg.cc/FYKS3xLf)
-Ici nous allons créer un VLAN10 & un VLAN20 avec chacun un id different (10 & 20 disons).
-Ensuite nous allons eteindre nos VM et modifier leurs parametres réseaux. Pour se faire, il faut aller sur l'interface d'administration ESXi d'une Virtual Machine (1) , ouvrir le menu "Actions" (2) et "Modifier les paramètres" (3): [![image-2024-08-15-114740891.png](https://i.postimg.cc/WbjGGmwF/image-2024-08-15-114740891.png)](https://postimg.cc/jCgnK79t)
+[![image-2024-08-15-114407370.png](https://i.postimg.cc/y8mTqQ6T/image-2024-08-15-114407370.png)](https://postimg.cc/FYKS3xLf)
+
+Créez un VLAN10 et un VLAN20, chacun avec un ID distinct (10 et 20 respectivement). Ensuite, éteignez les machines virtuelles et modifiez leurs paramètres réseau. Pour cela, accédez à l'interface d'administration ESXi d'une machine virtuelle, ouvrez le menu "Actions", puis sélectionnez "Modifier les paramètres".
+
+[![image-2024-08-15-114740891.png](https://i.postimg.cc/WbjGGmwF/image-2024-08-15-114740891.png)](https://postimg.cc/jCgnK79t)
+
+Dans l'interface de configuration, modifiez l'adaptateur réseau pour associer le VLAN10 à la VM "Client". Répétez cette opération pour la VM "Webserver", en associant cette fois le VLAN20.
+
+Pour la troisième VM "Router", ajoutez un adaptateur réseau supplémentaire afin d'avoir une interface dans le VLAN10 et une autre dans le VLAN20. Vous pouvez également ajouter un troisième adaptateur pour connecter la VM au réseau par défaut de l'hyperviseur ESXi, afin de lui permettre d'accéder à Internet.
+
+4. Configuration du Routage entre VLAN:
+Premièrement, il faut configurer le routage IP sur notre Routeur, afin de permettre le traffic entre nos 2 VLANs:
+Il faut verifier que le fichier **/etc/sysctl.conf **a le routage ip actif, au niveau de la ligne **net.ipv4.ip_forward**, elle doit etre égale a un, si pas, il faut modifier (`sudo vi /etc/syctl.conf` et mettre `net.ipv4.ip_forward = 1` et appliquer les modifs avec `sudo sysctl -p`)
+
+Ensuite il faut configurer notre VLAN10 sur notre routeur:
+Première etape, voir nos connexions réseau géré par NetworkManager: `nmcli connection show` ce qui devrait nous envoyer ceci:
+[![image-2024-08-15-122038917.png](https://i.postimg.cc/SNSJDg29/image-2024-08-15-122038917.png)](https://postimg.cc/pySWdYBV)
+
+Il faut identifier quelle device correspond a quel VLAN, ici ens33 est le VLAN10 et le ens35 le VLAN20 (le ens36 est notre adaptateur par defaut de notre hyperviseur). Pour identifier en detail nous pouvons utiliser cette commande `ip addr show`.
+
+Nous allons maintenant configurer les interface pour VLAN10 & VLAN20:
+
+`sudo nmcli con mod <interfaceX_name> ipv4.addresses <IP_ADDRESS_VLANX>/<SUBNET_MASK>`
+`sudo nmcli con mod <interfaceX_name> ipv4.method manual`
+`sudo nmcli con up <interfaceX_name>`
+
+Pour la VLAN 10, interfaceX_name sera ens33,l'IP_ADDRESS_VLANX sera 192.168.10.1 et le SUBNET_MASK = 24
+Ensuite nous mettons le mode manuel pour l'addressage, et nous relançons notre network via la commande `con up`.
+
+Pour la VLAN20, l'interface sera ens35, adresse ip 192.168.20.1 et nous gardons le meme mask.
+
+Ensuite sur nos 2 autre VMs, nous allons modifier la passerelle par defaut, pour pointer vers l'adresse IP du routeur correspondant à leur VLAN, en executant ces commandes : 
+`sudo nmcli con mod <interface_name> ipv4.gateway <ip_address_gateway`
+`sudo nmcli con up <interface_name>`
+
+Pour notre VM Client qui est sur le VLAN10, l'interface sera normalement ens33 et l'ip_address_gateway = 192.168.10.1
+Pour notre VM Webserveur sur le VLAN20, l'interface devrait etre la meme, et l'ip_address_gateway = 192.168.20.1
+
+Routage et NAT : La VM "Router" doit être configurée pour permettre le routage entre les VLANs. Pour cela, des règles iptables sont nécessaires.
+
+NAT (Masquerading) : Ajoutez une règle iptables pour masquer les adresses IP internes :
+
+`sudo iptables -t nat -A POSTROUTING -o ens36 -j MASQUERADE`
+
+Autorisation du Trafic entre VLANs : Assurez-vous que le routage entre les VLANs est correctement configuré. Vous pouvez vérifier la connectivité en pingant les adresses IP des différentes VMs.
+
+A cette étape, j'ai rencontré un probleme (je pouvais ping l'addresse de ma VM Webserveur depuis mon client, mais le curl ne fonctionnait pas). Les details du probleme et la solution se trouvent dans la partie "Troubleshooting" #5.2.
+
+Test de Connectivité : Vérifiez que la VM "Client" peut accéder au serveur web hébergé sur la VM "Webserver" en utilisant la commande curl.
+
+5. Troubleshooting et Résolution des Problèmes
+5.0. Outils pratique pour débugger les problèmes:
+Nous pouvons ajouter des règles iptables pour journaliser le trafic transféré:
+`sudo iptables -A FORWARD -j LOG --log-prefix "FORWARD drop: " --log-level 4`
+Pour voir ces logs lors que nous effectuons des commande type ping / curls, il faut voir ce fichier via la commande tail:
+`sudo tail -f /var/log/messages`
+- Verifier les règles iptables via cette commande : `sudo iptables-save`
+- Verifier les tables de routage: `ip route show`
+- Verifier les configurations de l'interface réseau: `ip addr show`
+- Tester la connectivité avec traceroute: `sudo yum install traceroute -y`
+`traceroute 8.8.8.8`
 
 
-VM1 (Client) : Affectée au VLAN 10 avec l'interface ens33.
-VM2 (Serveur Web) : Affectée au VLAN 20 avec l'interface ens34.
-VM3 (Routeur) : Servant de routeur entre les VLANs avec plusieurs interfaces (pour chaque VLAN).
-3. Configuration du Routage entre VLANs
-La VM routeur a été configurée pour permettre la communication entre les différents VLANs. Des règles iptables ont été mises en place pour permettre le routage et la NAT (Network Address Translation) afin que les VMs puissent accéder à Internet.
 
-NAT et Masquerading : La commande suivante a été utilisée pour masquer les adresses IP internes :
-bash
-Copier le code
-sudo iptables -t nat -A POSTROUTING -o ens36 -j MASQUERADE
-Des tests de connectivité ont été effectués avec succès pour assurer le bon fonctionnement du routage.
 
-4. Dépannage et Résolution des Problèmes
-Lors de la configuration, plusieurs problèmes ont été rencontrés, notamment :
+5.1. Problème avec yum
 
-Problème de Résolution DNS : Le client ne pouvait pas résoudre les noms de domaine. Ce problème a été résolu en configurant correctement le fichier /etc/resolv.conf sur la VM client et en vérifiant que le routeur ne bloquait pas les requêtes DNS (port 53).
 
-Blocage de Paquets par iptables : Les règles iptables initiales bloquaient le trafic ICMP et UDP. Des règles spécifiques ont été ajoutées pour autoriser le trafic sur les interfaces concernées, ce qui a résolu le problème.
+5.2. Blocage des Paquets par iptables
+Résolution de Problèmes de Connectivité : Si les paquets ICMP ou UDP sont bloqués, ajoutez les règles suivantes :
 
-5. Analyse des Commandes Utilisées
-Chaque commande utilisée a été expliquée en détail pour garantir une compréhension claire :
+`sudo iptables -A OUTPUT -p udp --dport 53 -j ACCEPT`
+`sudo iptables -A INPUT -p udp --sport 53 -j ACCEPT`
+`sudo iptables -A OUTPUT -p icmp -j ACCEPT`
+`sudo iptables -A INPUT -p icmp -j ACCEPT`
 
-Commandes iptables : Les règles ont été soigneusement documentées pour permettre la gestion du trafic entre les VLANs et pour autoriser le trafic sortant vers Internet.
+Si certaines règles iptables bloquent le trafic, vous pouvez les ajuster ou les supprimer. Par exemple, pour autoriser tout le trafic dans les chaînes FWDI_public, FWDO_public, et IN_public, utilisez les commandes suivantes :
 
-Diagnostic avec traceroute : L'installation de traceroute a été nécessaire pour diagnostiquer les problèmes de réseau. L'outil a permis d'identifier les routeurs qui ne répondaient pas aux requêtes ICMP, ce qui a été résolu en ajustant les règles iptables.
+`sudo iptables -I FWDI_public 1 -j ACCEPT`
+`sudo iptables -I FWDO_public 1 -j ACCEPT`
+`sudo iptables -I IN_public 1 -j ACCEPT`
 
-6. Conclusion et Recommandations
-La procédure suivie a permis de configurer un environnement réseau fonctionnel avec routage entre VLANs et accès à Internet pour les VMs. Toutefois, il est recommandé d'effectuer les configurations de pare-feu avec précaution, en testant chaque règle pour éviter des blocages inattendus. Les utilisateurs devraient également s'assurer que les configurations DNS sont correctement appliquées pour éviter les problèmes de résolution de noms de domaine.
 
-Références :
-
-Documentation officielle ESXi
-Tutoriels sur iptables et la gestion des VLANs sous Linux
+Conclusion
+La configuration a permis de mettre en place un environnement réseau fonctionnel avec routage entre VLANs et accès à Internet pour les VMs. Les erreurs potentielles ont été identifiées et résolues, permettant ainsi une connectivité complète. Pour garantir une maintenance efficace, il est recommandé de documenter les règles iptables et de vérifier régulièrement les paramètres DNS.
